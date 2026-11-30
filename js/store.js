@@ -106,8 +106,8 @@ const onTeam = (s) => !!s && (s.counsellor_id === me.id || (s.team_ids || []).in
 const ownStu = (s) => !!s && (onTeam(s) || s.created_by === me.id);
 const seeStu = (sid) => stuAccess(sid) || perm("students_view");        // শুধু দেখা (বদলানো নয়)
 const stuAccess = (sid) => perm("students_all") || (perm("students_own") && ownStu(raw("students", sid)));
-/* ফোন নাম্বার: শুধু নিজের (assign করা) student-এর, অথবা Accounts/উপরের পদ। অন্যরা প্রোফাইল দেখে কিন্তু নাম্বার নয় */
-const canContact = (s) => !!s && (stuAccess(s.id) || perm("finance"));
+/* ফোন নাম্বার: শুধু নিজের (assign করা) student-এর। সবার নাম্বার দেখেন শুধু CEO/Admin, Manager, Operation */
+const canContact = (s) => !!s && (ownStu(s) || is("admin", "manager", "operation"));   // নাম্বার: নিজের student, অথবা CEO/Admin, Manager, Operation
 const phoneOf = (s) => (canContact(s) ? s.phone || null : null);
 const docAccess = (sid) => { const s = raw("students", sid); return perm("docs") && (perm("students_all") || onTeam(s)); };
 const teachesBatch = (bid) => { const b = raw("batches", bid); return !!b && b.teacher_id === me.id; };
