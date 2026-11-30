@@ -377,13 +377,13 @@ async function fetchAll(t) {
   }
   return out;
 }
-async function loadAll(uid) {
+async function loadAll(uid, light) {   /* light = নিজে থেকে হওয়া হালকা রিলোড: activity লগ (সবচেয়ে বড় তালিকা) বাদ */
   cache.profiles = await fetchAll("profiles");
   me = cache.profiles.find((p) => p.id === uid) || null;
   await stuCols();
   await loadPerms();
   if (!me || !me.active) { const pending = me; me = null; await sb.auth.signOut(); throw new Error(pending ? "Your account is waiting for approval by the Admin." : "No profile found for this account."); }
-  const rest = TABLES.filter((t) => t !== "profiles");
+  const rest = TABLES.filter((t) => t !== "profiles" && !(light && t === "activity"));
   (await Promise.all(rest.map(fetchAll))).forEach((rows, i) => (cache[rest[i]] = rows));
 }
 /* ---------- নতুন ডিভাইসে ইমেইল যাচাই: পাসওয়ার্ডের পর ইমেইলে কোড/লিংক; যাচাই না হলে database কোনো ডেটা দেয় না ---------- */
@@ -459,7 +459,7 @@ async function logout(everywhere) {
   if (LIVE) await sb.auth.signOut({ scope: everywhere ? "global" : "local" }); else sessionStorage.removeItem(LS + "me");
   me = null; TABLES.forEach((t) => { if (LIVE) cache[t] = []; });
 }
-async function reload() { if (LIVE && me) { const v = await deviceCheck(); if (v.state === "need") { pendingVerify = v; me = null; window.dispatchEvent(new Event("crm:render")); throw new Error("verify"); } await loadAll(me.id); } }
+async function reload(light) { if (LIVE && me) { const v = await deviceCheck(); if (v.state === "need") { pendingVerify = v; me = null; window.dispatchEvent(new Event("crm:render")); throw new Error("verify"); } await loadAll(me.id, light); } }
 /* ---------- 2-step login (authenticator app) ---------- */
 async function needsCode() { try { const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel(); return !!data && data.nextLevel === "aal2" && data.currentLevel !== "aal2"; } catch (e) { console.warn(e); return false; } }
 async function mfaFactor() { const { data, error } = await sb.auth.mfa.listFactors(); fail(error); return (data.totp || []).find((f) => f.status === "verified") || null; }

@@ -172,12 +172,18 @@ function start() {
 }
 window.addEventListener("hashchange", () => { if (location.hash !== lastKey) window.scrollTo(0, 0); lastKey = location.hash; render(); });
 window.addEventListener("crm:render", render);
-/* LIVE: প্রতি ২ মিনিটে নতুন ডেটা নিজে থেকে আসে (কেউ ফর্ম লিখতে থাকলে বা ট্যাব লুকানো থাকলে নয়) */
-if (S.LIVE) setInterval(async () => {
+/* LIVE: প্রতি ৫ মিনিটে নতুন ডেটা নিজে থেকে আসে — হালকা রিলোড (activity লগ বাদ), ট্যাব লুকানো থাকলে নয়।
+   ট্যাবে ফিরে এলে ৫ মিনিটের বেশি পুরোনো হলে সাথে সাথে আসে। সব কিছু এখনই চাইলে উপরের ↻ Refresh। (v1.2: Supabase-এর ডেটা খরচ কমাতে) */
+let lastSync = Date.now();
+async function autoSync() {
   const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (!S.me || document.hidden || document.querySelector(".modal-bg") || typing) return;
-  try { await S.reload(); render(); } catch (ex) { console.warn("sync failed", ex); }
-}, 120000);
+  try { await S.reload(true); lastSync = Date.now(); render(); } catch (ex) { console.warn("sync failed", ex); }
+}
+if (S.LIVE) {
+  setInterval(autoSync, 300000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastSync > 300000) autoSync(); });
+}
 
 app.innerHTML = '<div class="login"><div class="card"><p class="muted">Loading…</p></div></div>';
 S.init().then(() => { if (!S.me && S.pendingVerify) verifyView(S.pendingVerify); else if (!S.me && S.authError) loginView(S.authError); else start(); }).catch((ex) => { console.error(ex); loginView(ex.message); });
