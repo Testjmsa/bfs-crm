@@ -67,15 +67,20 @@ const invFormOld = (student_id) => formModal({ title: "New invoice", fields: [..
   { k: "discount", label: "Discount", type: "number", def: 0 }, { k: "due_date", label: "Due date", type: "date" }, { k: "note", label: "Note", full: true }],
   onSave: async (d) => { if (!(d.total > 0)) throw new Error("Total must be more than 0"); if ((d.discount || 0) > d.total) throw new Error("Discount cannot be more than the total");
     const i = await S.add("invoices", { ...d, student_id: student_id || d.student_id }); S.log("create", "invoice", i.id, `${i.no} ${money(netOf(i))}`); } });
+/* v1.3: টাকা নেওয়া হয় RM-এ — invoice-এর নিজের রেট (১ RM = ? BDT) দিয়ে BDT হিসাব হয়; Finance-এর হিসাব আগের মতো BDT-তে থাকে */
+const rateOfInv = (inv) => (+inv.rate > 0 ? +inv.rate : (typeof CONFIG !== "undefined" && +CONFIG.myrToBdt) || 31.5);
+const rmOf = (n) => "RM " + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function payForm(inv) {
-  formModal({ title: `Payment — ${inv.no} (${stu(inv.student_id).name})`, intro: `<p class="muted">Payable ${money(netOf(inv))} · Paid ${money(paidOf(inv))} · <b>Due ${money(dueOf(inv))}</b></p>`,
-    fields: [{ k: "amount", label: "Amount", type: "number", required: true, def: Math.max(0, dueOf(inv)) }, { k: "date", label: "Payment date", type: "date", def: today(), required: true }, { k: "method", label: "Method", type: "select", options: K.METHODS, required: true }, { k: "trx_id", label: "Transaction ID", showIf: (v) => !!v.method && v.method !== "Cash", reqIf: (v) => ["bKash", "Nagad", "Bank Transfer"].includes(v.method) }, { k: "refund", label: "This is a refund (money returned to student)", type: "checkbox", full: true }],
+  const rate = rateOfInv(inv), R = (bdt) => (Number(bdt) || 0) / rate, r2 = (n) => Math.round(n * 100) / 100;
+  formModal({ title: `Payment — ${inv.no} (${stu(inv.student_id).name})`, intro: `<p class="muted">Payable <b>${rmOf(R(netOf(inv)))}</b> · Paid ${rmOf(R(paidOf(inv)))} · <b>Due ${rmOf(R(dueOf(inv)))}</b><br><small>1 RM = ${rate} BDT (this invoice's rate) · Due in BDT ${money(dueOf(inv))}</small></p>`,
+    fields: [{ k: "rm", label: "Amount (RM)", type: "number", required: true, def: r2(Math.max(0, R(dueOf(inv)))), hint: `Saved as BDT at 1 RM = ${rate} BDT` }, { k: "date", label: "Payment date", type: "date", def: today(), required: true }, { k: "method", label: "Method", type: "select", options: K.METHODS, required: true }, { k: "trx_id", label: "Transaction ID", showIf: (v) => !!v.method && v.method !== "Cash", reqIf: (v) => ["bKash", "Nagad", "Bank Transfer"].includes(v.method) }, { k: "refund", label: "This is a refund (money returned to student)", type: "checkbox", full: true }],
     saveLabel: "Save & print receipt", onSave: async (d) => {
-      if (!(d.amount > 0)) throw new Error("Amount must be more than 0");
+      if (!(d.rm > 0)) throw new Error("Amount must be more than 0");
       if (d.date > today()) throw new Error("Payment date cannot be in the future");
-      if (d.refund && d.amount > paidOf(inv)) throw new Error("Refund cannot be more than what was paid (" + money(paidOf(inv)) + ")");
-      if (!d.refund && d.amount > dueOf(inv) && !(await confirmBox("This is more than the due amount. Save anyway?"))) return false;
-      const p = await S.add("payments", { ...d, invoice_id: inv.id, student_id: inv.student_id }); S.log(d.refund ? "refund" : "payment", "payment", p.id, `${p.receipt_no} ${money(p.amount)} — ${inv.no}`); receipt(p);
+      const amount = r2(d.rm * rate); delete d.rm; d.amount = amount;
+      if (d.refund && amount > paidOf(inv) + 0.01) throw new Error("Refund cannot be more than what was paid (" + rmOf(R(paidOf(inv))) + ")");
+      if (!d.refund && amount > dueOf(inv) + 0.01 && !(await confirmBox("This is more than the due amount. Save anyway?"))) return false;
+      const p = await S.add("payments", { ...d, invoice_id: inv.id, student_id: inv.student_id }); S.log(d.refund ? "refund" : "payment", "payment", p.id, `${p.receipt_no} ${rmOf(R(p.amount))} = ${money(p.amount)} — ${inv.no}`); receipt(p);
     } });
 }
 /* টাকা নিলে অফিসের invoice ডিজাইনে (Student Copy + Office Copy) প্রিন্ট — এই payment-টা হাইলাইট থাকে */

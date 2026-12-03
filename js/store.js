@@ -234,6 +234,17 @@ const emgsPaid = (s) => {
 };
 const isMalay = (s) => s.pref_country === "Malaysia" || cache.applications.some((a) => a.student_id === s.id && a.country === "Malaysia") || cache.visas.some((v) => v.student_id === s.id && v.country === "Malaysia");
 async function emgsCheck(list) {
+  /* v1.3: Supabase নিজেই EMGS-এর পেজে খোঁজে (প্রতিদিন সকাল ৮টায় সবার, আর এই বোতামে এখনই) — Google Script লাগে না */
+  if (LIVE) {
+    list = list.filter((s) => s.passport_no).slice(0, 25);
+    if (!list.length) throw new Error("No passport number to check");
+    const { data, error } = await sb.rpc("emgs_check_now", { p_ids: list.map((s) => s.id) }); fail(error);
+    const found = Object.values(data || {}).filter((x) => x && x.found).length;
+    if (!Object.keys(data || {}).length) throw new Error("You can only check your own students");
+    if (Object.values(data).every((x) => x && x.ok === false)) throw new Error("EMGS did not answer — try again later (" + (Object.values(data)[0].error || "") + ")");
+    await reload(); if (me) localStorage.setItem(LS + "emgs-last", String(Date.now()));
+    return { done: Object.keys(data).length, found };
+  }
   if (typeof CONFIG === "undefined" || !CONFIG.sheetUrl) throw new Error("Google Script link is not set (js/data.js → sheetUrl)");
   list = list.filter((s) => s.passport_no && s.counsellor_id === me.id).slice(0, 25);
   if (!list.length) throw new Error("Only the student's own counsellor can check EMGS");
@@ -502,7 +513,9 @@ async function portal(sid, pin) {
   const norm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");   // "bfs 1001", "BFS-1001" — সবই চলে
   const typed = String(sid || ""), ph = /^[+0-9 ()-]{8,}$/.test(typed.trim()) ? typed.replace(/\D/g, "").slice(-10) : "";   // Student ID অথবা মোবাইল নাম্বার
   sid = norm(sid); pin = String(pin || "").trim();
-  if (LIVE) { const { data, error } = await sb.rpc("student_portal", { p_sid: ph ? typed.trim() : sid, p_pin: pin }); if (error) throw new Error(/locked/i.test(error.message) ? "locked" : error.message); return data; }
+  if (LIVE) { const key = ph ? typed.trim() : sid; const { data, error } = await sb.rpc("student_portal", { p_sid: key, p_pin: pin }); if (error) throw new Error(/locked/i.test(error.message) ? "locked" : error.message);
+    if (data) { try { const more = await sb.rpc("portal_more", { p_sid: key, p_pin: pin }); if (more && more.data) Object.assign(data, more.data); } catch (e) {} }   // v1.3: নিজের তথ্য + RM-এ invoice
+    return data; }
   const s = cache.students.find((x) => norm(x.sid) === sid || (ph && String(x.phone || "").replace(/\D/g, "").slice(-10) === ph));
   if (!s || !s.portal_pin || s.portal_pin !== pin) return null;
   const of = (t) => cache[t].filter((r) => r.student_id === s.id), c = cache.profiles.find((u) => u.id === s.counsellor_id), v = of("visas").sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
@@ -518,6 +531,8 @@ async function portal(sid, pin) {
     visa: v ? { status: v.status, country: v.country, submitted_on: v.submitted_on, appointment_date: v.appointment_date, biometrics_date: v.biometrics_date, interview_date: v.interview_date, decision_date: v.decision_date } : null,
     docs: of("documents").map((d) => ({ type: d.type, status: d.status })),
     pay: { total: of("invoices").reduce((t, i) => t + (i.total || 0) - (i.discount || 0), 0), paid: of("payments").reduce((t, x) => t + (x.refund ? -x.amount : x.amount), 0) },
+    profile: Object.fromEntries(PROFILE_KEYS.concat(["name", "phone"]).map((k) => [k, s[k] ?? null])),
+    invoices: of("invoices").sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map((i) => ({ no: i.no, category: i.category, date: i.created_at, due_date: i.due_date, net: net(i), rate: i.rate || null, items: i.items || null, paid: paidOf(i) })),
     classes: of("enrollments").filter((e) => e.status === "active").map((e) => {
       const b = cache.batches.find((x) => x.id === e.batch_id) || {}, att = cache.attendance.filter((a) => a.batch_id === b.id && (a.marks || {})[e.id]), t = cache.profiles.find((u) => u.id === b.teacher_id);
       return { batch: b.name, course: b.course_type, status: b.status, schedule: b.schedule, time: b.class_time, room: b.room, start: b.start_date, end: b.end_date, link: b.meeting_link || null, teacher: t ? t.name : null,
@@ -555,6 +570,20 @@ async function portalUpload(sidOrPhone, pin, type, file) {
   Object.assign(doc, { status: "uploaded", verified_by: null, verified_at: null, versions: [...(doc.versions || []), { path, name: file.name, size: file.size, by: "student", at: new Date().toISOString() }] });
   cache.notes.push({ id: uuid(), created_at: new Date().toISOString(), created_by: null, student_id: s.id, type: "internal", text: `Student uploaded “${type}” from the portal (${file.name}). Please check and verify.` });
   save("documents"); save("notes");
+}
+/* v1.3: Student portal থেকে student নিজের তথ্য দেয়/বদলায় (নাম, ফোন, status বদলাতে পারে না — ওগুলো counsellor) */
+const PROFILE_KEYS = ["email", "whatsapp", "dob", "gender", "nationality", "present_address", "permanent_address", "passport_no", "passport_expiry", "ssc", "hsc", "bachelor", "masters", "study_gap", "test_type", "test_score", "pref_country", "pref_level", "pref_subject", "pref_intake", "budget"];
+async function portalProfile(sidOrPhone, pin, data) {
+  const d = {}; PROFILE_KEYS.forEach((k) => { if (k in data) d[k] = String(data[k] ?? "").trim(); });
+  if (d.passport_no) { d.passport_no = d.passport_no.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!/^[A-Z]{1,2}[0-9]{6,8}$/.test(d.passport_no)) throw new Error("passport"); }
+  if (d.email && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(d.email)) throw new Error("email");
+  if (LIVE) { const { error } = await sb.rpc("portal_update_profile", { p_sid: sidOrPhone, p_pin: pin, p_data: d }); if (error) throw new Error(/locked/i.test(error.message) ? "locked" : error.message); return; }
+  const norm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), ph = /^[+0-9 ()-]{8,}$/.test(String(sidOrPhone).trim()) ? String(sidOrPhone).replace(/\D/g, "").slice(-10) : "";
+  const s = cache.students.find((x) => norm(x.sid) === norm(sidOrPhone) || (ph && String(x.phone || "").replace(/\D/g, "").slice(-10) === ph));
+  if (!s || !s.portal_pin || s.portal_pin !== String(pin)) throw new Error("pin");
+  const changed = Object.keys(d).filter((k) => (s[k] ?? "") !== d[k]); changed.forEach((k) => (s[k] = d[k] || null));
+  if (changed.length) cache.notes.push({ id: uuid(), created_at: new Date().toISOString(), created_by: null, student_id: s.id, type: "internal", text: `Student updated their details from the portal: ${changed.join(", ")}.` });
+  save("students"); save("notes");
 }
 /* Student portal থেকে নিজের পাসপোর্ট নাম্বার দেওয়া (EMGS দেখার জন্য) — আগে থেকে থাকলে বদলানো যায় না, তখন counsellor বদলান */
 async function portalPassport(sidOrPhone, pin, no) {
@@ -618,6 +647,14 @@ async function chatReply(id, text) {
   const c = raw("chats", id); if (!c || !(c.claimed || []).includes(me.id)) throw new Error("Assign the chat to yourself first");
   if (LIVE) { const { error } = await sb.rpc("chat_reply", { p_chat: id, p_text: text }); fail(error); }
   c.msgs = [...(c.msgs || []), { w: "s", t: text, by: me.id, name: staffName(me), at: new Date().toISOString() }]; c.last_at = new Date().toISOString(); if (!LIVE) save("chats");
+}
+/* v1.3: Live chat মুছে ফেলা — শুধু Admin / CEO, Manager, Operation Manager */
+const canChatDelete = () => is("admin", "manager", "operation");
+async function chatDelete(id) {
+  if (!canChatDelete()) throw new Error("Only the Admin / CEO, a Manager or the Operation Manager can delete a chat");
+  if (LIVE) { const { error } = await sb.rpc("chat_delete", { p_chat: id }); fail(error); }
+  const c = raw("chats", id); cache.chats = cache.chats.filter((r) => r.id !== id); if (!LIVE) save("chats");
+  if (!LIVE) log("delete", "chat", id, "Live chat with " + ((c && c.name) || "visitor"));
 }
 async function refreshChats() { if (LIVE && me) { const rows = await fetchAll("chats"); cache.chats = rows; } else { try { cache.chats = JSON.parse(localStorage.getItem(LS + "chats") || "[]"); } catch (e) {} } return cache.chats.filter((r) => visible("chats", r)); }
 
@@ -771,7 +808,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, add, set, del, log, putFile, fileUrl,
+  LIVE, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),

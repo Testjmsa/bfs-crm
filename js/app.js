@@ -140,7 +140,7 @@ function render() {
   old.replaceWith(page);
   try { CRM.views[route](page, args); addGuide(page, route, args); }
   catch (ex) { console.error(ex); page.innerHTML = `<div class="empty">Something went wrong on this page: ${esc(ex.message)}</div>`; }
-  if (!autoEmgs && CRM.autoEmgs) { autoEmgs = true; setTimeout(CRM.autoEmgs, 4000); }
+  /* v1.3: CRM খোলার সময় আর EMGS চেক হয় না (CRM ধীর হতো) — Supabase প্রতিদিন সকাল ৮টায় নিজেই আনে; EMGS পেজের ↻ চাপলে এখনই */
 
 }
 let lastKey = "";

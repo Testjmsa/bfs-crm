@@ -39,6 +39,16 @@ const T = {
   appsT: ["বিশ্ববিদ্যালয়ে আবেদন", "University applications"], noApps: ["এখনো কোনো আবেদন জমা হয়নি — আপনার counsellor জানাবেন।", "No application yet — your counsellor will let you know."],
   visaT: ["ভিসা", "Visa"], vDates: ["তারিখ ঠিক হলে এখানে দেখা যাবে।", "Dates will appear here once they are set."], vSub: ["জমার তারিখ", "Submitted"], vDec: ["সিদ্ধান্ত", "Decision"],
   payT: ["পেমেন্ট", "Payments"], total: ["মোট", "Total"], paid: ["পরিশোধ করা হয়েছে", "Paid"], left: ["বাকি", "Due"], noneLeft: ["কিছু বাকি নেই ✓", "Nothing due ✓"], noPay: ["এখনো কোনো invoice হয়নি।", "No invoice yet."],
+  tProf: ["আমার তথ্য", "My details"], profT: ["আমার তথ্য", "My details"], profHelp: ["নিজের তথ্য এখানে দিন বা ঠিক করুন — সেভ করলে সাথে সাথে আপনার counsellor CRM-এ দেখতে পাবেন। নাম বা মোবাইল নাম্বার ভুল হলে counsellor-কে বলুন।", "Fill in or correct your details here — when you save, your counsellor sees them in the CRM at once. If your name or mobile number is wrong, tell your counsellor."],
+  sPers: ["ব্যক্তিগত", "Personal"], sPass: ["পাসপোর্ট", "Passport"], sEdu: ["পড়াশোনা", "Education"], sPref: ["পছন্দ", "Preference"],
+  fName: ["পুরো নাম", "Full name"], fPhone: ["মোবাইল", "Mobile"], fEmail: ["ইমেইল", "Email"], fWa: ["WhatsApp নাম্বার", "WhatsApp number"], fDob: ["জন্ম তারিখ", "Date of birth"], fGen: ["লিঙ্গ", "Gender"], fNat: ["জাতীয়তা", "Nationality"],
+  fPre: ["বর্তমান ঠিকানা", "Present address"], fPer: ["স্থায়ী ঠিকানা", "Permanent address"], fPno: ["পাসপোর্ট নাম্বার", "Passport number"], fPex: ["পাসপোর্টের মেয়াদ শেষ", "Passport expiry"],
+  fSsc: ["SSC ফলাফল (GPA)", "SSC result (GPA)"], fHsc: ["HSC ফলাফল (GPA)", "HSC result (GPA)"], fBach: ["Bachelor ফলাফল (CGPA)", "Bachelor result (CGPA)"], fMas: ["Masters ফলাফল (CGPA)", "Masters result (CGPA)"], fGap: ["পড়াশোনায় বিরতি (Study gap)", "Study gap"],
+  fTest: ["ইংরেজি টেস্ট", "English test"], fScore: ["টেস্ট স্কোর", "Test score"], fCty: ["দেশ", "Country"], fLvl: ["কোন লেভেলে পড়বেন", "Study level"], fSub: ["বিষয়", "Subject"], fInt: ["কবে শুরু (Intake)", "Intake"], fBud: ["বাজেট (প্রথম বছর)", "Budget (first year)"],
+  pick: ["বাছাই করুন", "Choose"], profSaved: ["আপনার তথ্য সেভ হয়েছে ✓ counsellor দেখতে পাবেন", "Your details are saved ✓ your counsellor can see them"], profErr: ["সেভ হয়নি: {m}", "Not saved: {m}"],
+  eEmail: ["ইমেইল ঠিক নেই", "The email is not valid"], ePass: ["পাসপোর্ট নাম্বার ঠিক নেই (যেমন A01234567)", "Passport number is not valid (e.g. A01234567)"], eDob: ["জন্ম তারিখ ঠিক নেই", "Date of birth is not valid"],
+  profMiss: ["আপনার তথ্য অসম্পূর্ণ ({n}টা ঘর খালি)", "Your details are incomplete ({n} empty)"], profMissS: ["পাসপোর্ট, পড়াশোনা আর ঠিকানা দিন", "Add passport, education and address"], fill: ["পূরণ করুন", "Fill in"],
+  invT: ["Invoice", "Invoice"], rmNote: ["সব টাকার হিসাব রিংগিতে (RM)।", "All amounts are in Malaysian Ringgit (RM)."],
   tripT: ["যাত্রা", "Travel"], date: ["তারিখ", "Date"], flight: ["ফ্লাইট", "Flight"],
   emgsT: ["EMGS (মালয়েশিয়ার ভিসা)", "EMGS (Malaysia visa)"], emgsProg: ["EMGS অগ্রগতি", "EMGS progress"], feePaid: ["ফি জমা হয়েছে ✓", "Fee paid ✓"], emgsFee: ["EMGS / ভিসা ফি", "EMGS / visa fee"],
   emgsWait: ["EMGS ফি জমা হলে এখানে আপনার EMGS অগ্রগতি দেখা যাবে।", "Your EMGS progress will show here once the EMGS fee is paid."], emgsPass: ["EMGS-এ আপনার অগ্রগতি দেখতে পাসপোর্ট নাম্বার দিন:", "Add your passport number to see your EMGS progress:"],
@@ -148,6 +158,30 @@ function emgsCard(e) {
     ${e.submitted_on ? `<div class="sp-row"><span>${t("emgsSub")}</span><b>${fmtD(e.submitted_on)}</b></div>` : ""}
     <p style="margin:12px 0 0"><button class="btn btn-gold" id="emgsGo">${t("emgsGo")}</button></p><p class="muted mini" style="margin:6px 0 0">${t("emgsHow")}</p></div>`;
 }
+/* v1.3: টাকা RM-এ — প্রতিটা invoice-এর নিজের রেট (১ RM = ? BDT); রেট না থাকলে js/data.js → CONFIG.myrToBdt */
+const DEFRATE = () => (typeof CONFIG !== "undefined" && +CONFIG.myrToBdt) || 31.5;
+const rmTxt = (v) => "RM " + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+function payRM(d) {
+  const inv = (d.invoices || []).map((i) => { const r = +i.rate > 0 ? +i.rate : DEFRATE(); return { ...i, netRm: (+i.net || 0) / r, paidRm: (+i.paid || 0) / r }; });
+  if (!inv.length) return { inv, total: (d.pay.total || 0) / DEFRATE(), paid: (d.pay.paid || 0) / DEFRATE() };
+  return { inv, total: inv.reduce((a, i) => a + i.netRm, 0), paid: inv.reduce((a, i) => a + i.paidRm, 0) };
+}
+/* v1.3: "আমার তথ্য" — CRM-এর Edit ফর্মের মতো ঘর; student নিজে দেয়/বদলায়, counsellor-ও CRM থেকে বদলাতে পারেন */
+const PFIELDS = () => [["sPers", [["name", "fName", "ro"], ["phone", "fPhone", "ro"], ["email", "fEmail", "email"], ["whatsapp", "fWa", "tel"], ["dob", "fDob", "date"], ["gender", "fGen", ["Male", "Female", "Other"]], ["nationality", "fNat"], ["present_address", "fPre", "full"], ["permanent_address", "fPer", "full"]]],
+  ["sPass", [["passport_no", "fPno", "pass"], ["passport_expiry", "fPex", "date"]]],
+  ["sEdu", [["ssc", "fSsc"], ["hsc", "fHsc"], ["bachelor", "fBach"], ["masters", "fMas"], ["study_gap", "fGap"], ["test_type", "fTest", ["IELTS", "PTE", "Duolingo", "MOI", "None"]], ["test_score", "fScore"]]],
+  ["sPref", [["pref_country", "fCty", K.COUNTRIES || []], ["pref_level", "fLvl", K.LEVELS || []], ["pref_subject", "fSub", K.SUBJECTS || []], ["pref_intake", "fInt"], ["budget", "fBud", (K.BUDGETS || []).map((b) => b[0])]]]];
+const profMissing = (p) => (p ? ["email", "dob", "present_address", "passport_no", "ssc", "hsc"].filter((k) => !p[k]).length : 0);
+function profCard(p) {
+  if (!p) return `<div class="card"><p class="muted" style="margin:0">${t("conn")}</p></div>`;
+  const fld = ([k, lab, ty]) => { const v = p[k] == null ? "" : String(p[k]).slice(0, ty === "date" ? 10 : 400), full = ty === "full" ? " full" : "";
+    if (ty === "ro") return `<label class="fld"><span>${t(lab)}</span><input value="${esc(v)}" disabled></label>`;
+    if (Array.isArray(ty)) return `<label class="fld"><span>${t(lab)}</span><select name="${k}"><option value="">${t("pick")}</option>${[...ty, ...(v && !ty.includes(v) ? [v] : [])].map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+    return `<label class="fld${full}"><span>${t(lab)}</span><input name="${k}" value="${esc(v)}" type="${ty === "date" ? "date" : ty === "email" ? "email" : ty === "tel" ? "tel" : "text"}" ${ty === "pass" ? 'style="text-transform:uppercase" placeholder="A01234567" maxlength="12"' : 'maxlength="' + (full ? 300 : 120) + '"'}></label>`; };
+  return `<div class="card" id="sp-prof"><h3>${t("profT")}</h3><p class="muted mini" style="margin:0 0 10px">${t("profHelp")}</p>
+    <form id="profF">${PFIELDS().map(([sec, fs]) => `<h4 class="sp-sec">${t(sec)}</h4><div class="fgrid">${fs.map(fld).join("")}</div>`).join("")}
+    <p class="err" id="profE"></p><button class="btn btn-primary">${t("save")}</button></form></div>`;
+}
 /* আপনার counsellor — ছবি, পুরো নাম, Staff ID, ফোন; এক চাপে Call বা WhatsApp */
 function coun(d) {
   const c = d.counsellor;
@@ -159,8 +193,9 @@ function coun(d) {
 }
 function todo(d, miss, due, v) {
   const L = [];
+  const pm = profMissing(d.profile); if (pm) L.push(["🪪", t("profMiss", { n: n(pm) }), t("profMissS"), "prof", t("fill")]);
   if (miss.length) L.push(["📄", t("missDocs", { n: n(miss.length) }), miss.slice(0, 3).join(", ") + (miss.length > 3 ? " …" : ""), "docs", t("giveFile")]);
-  if (due > 0) L.push(["💳", t("payDue", { m: money(due) }), t("payHow"), "pay", t("view")]);
+  if (due > 0) L.push(["💳", t("payDue", { m: rmTxt(payRM(d).total - payRM(d).paid) }), t("payHow"), "pay", t("view")]);
   if (d.emgs && d.emgs.paid && !d.emgs.passport) L.push(["🛂", t("passTodo"), t("passWhy"), "visa", t("give")]);
   if (v) [["Appointment", v.appointment_date], ["Biometrics", v.biometrics_date], ["Interview", v.interview_date]].forEach(([l, dt]) => { const x = daysTo(dt); if (dt && x >= 0 && x <= 30) L.push(["📅", `${l} — ${fmtD(dt)}`, x === 0 ? t("today") : t("daysLeft", { n: n(x) }), "visa", t("view")]); });
   (d.classes || []).forEach((c) => c.posts.filter((p) => p.kind === "homework" && p.due && daysTo(p.due) >= 0).forEach((p) => L.push(["📝", `Homework: ${p.title}`, t("hwDue", { d: fmtD(p.due) }), "class", t("view")])));
@@ -173,13 +208,13 @@ function show(d) {
   const base = CRM.docTypes({ status: d.status, test_type: d.test_type }), need = [...base, ...d.docs.map((x) => x.type).filter((x) => !base.includes(x))], st = (x) => (d.docs.find((y) => y.type === x) || {}).status || "pending";
   const got = need.filter((x) => ["uploaded", "verified"].includes(st(x))), miss = need.filter((x) => !["uploaded", "verified"].includes(st(x))), due = d.pay.total - d.pay.paid, v = d.visa;
   const vd = v ? [[t("vSub"), v.submitted_on], ["Appointment", v.appointment_date], ["Biometrics", v.biometrics_date], ["Interview", v.interview_date], [t("vDec"), v.decision_date]].filter((x) => x[1]) : [];
-  const tabs = [["over", t("tOver")], ["docs", t("tDocs") + (miss.length ? ` <em>${n(miss.length)}</em>` : "")], ["apps", t("tApps")], ...(v || d.emgs ? [["visa", t("tVisa")]] : []), ["pay", t("tPay")], ...((d.classes || []).length ? [["class", t("tClass")]] : [])];
+  const tabs = [["over", t("tOver")], ["docs", t("tDocs") + (miss.length ? ` <em>${n(miss.length)}</em>` : "")], ["apps", t("tApps")], ...(d.profile ? [["prof", t("tProf") + (profMissing(d.profile) ? " <em>!</em>" : "")]] : []), ...(v || d.emgs ? [["visa", t("tVisa")]] : []), ["pay", t("tPay")], ...((d.classes || []).length ? [["class", t("tClass")]] : [])];
   if (!tabs.some((x) => x[0] === TAB)) TAB = "over";
   const P = {
     over: `${CRM.ui.guide("portal2", T.guide[bn() ? 0 : 1], bn() ? "ব্যবহার নির্দেশিকা" : "How to use")}
       <div class="card sp-now"><span class="dot">${now[0]}</span><div><span class="kicker">${t("now")}</span><div class="big">${bn() ? now[1] : now[3]}</div><span class="muted">${bn() ? now[2] : now[4]}</span></div></div>${coun(d)}
       <div class="sp-tiles"><button type="button" data-tab="docs" class="${miss.length ? "warn" : "ok"}"><b>${n(got.length)}/${n(need.length)}</b><span>${t("docsGot")}</span></button>
-        ${d.pay.total > 0 ? `<button type="button" data-tab="pay" class="${due > 0 ? "warn" : "ok"}"><b>${due > 0 ? money(due) : "✓"}</b><span>${due > 0 ? t("due") : t("allPaid")}</span></button>` : ""}
+        ${d.pay.total > 0 ? `<button type="button" data-tab="pay" class="${due > 0 ? "warn" : "ok"}"><b>${due > 0 ? rmTxt(payRM(d).total - payRM(d).paid) : "✓"}</b><span>${due > 0 ? t("due") : t("allPaid")}</span></button>` : ""}
         <button type="button" data-tab="apps"><b>${n(d.apps.length)}</b><span>${t("appsN")}</span></button>
         ${d.emgs && d.emgs.paid && d.emgs.show !== false && d.emgs.percent != null ? `<button type="button" data-tab="visa" class="ok"><b>${n(Math.round(d.emgs.percent))}%</b><span>EMGS</span></button>` : v ? `<button type="button" data-tab="visa"><b>${esc(L2(VISA, v.status))}</b><span>${t("visa")}</span></button>` : ""}</div>
       ${todo(d, miss, due, v)}
@@ -191,7 +226,9 @@ function show(d) {
         return `<div class="sp-row"><div><b>${esc(x)}</b><small>${pill(lab[0], lab[1])}</small></div>${s === "verified" ? "" : `<label class="btn ${s === "uploaded" ? "btn-line" : "btn-primary"} sm">${s === "uploaded" ? t("again") : t("giveFile")}<input type="file" hidden accept=".pdf,.jpg,.jpeg,.png,image/*,application/pdf" data-up="${esc(x)}"></label>`}</div>`; }).join("")}</div>`,
     apps: `<div class="card" id="sp-apps"><h3>${t("appsT")}</h3>${d.apps.map((a) => `<div class="sp-row"><div><b>${esc(a.university || "")}</b><small>${esc([a.course, a.intake, a.country].filter(Boolean).join(" · "))}</small></div>${pill(L2(APP, a.status), tone(K.APP_STATUS, a.status))}</div>`).join("") || `<p class="muted" style="margin:0">${t("noApps")}</p>`}</div>`,
     visa: `${v ? `<div class="card" id="sp-visa"><h3>${t("visaT")} ${pill(L2(VISA, v.status), tone(K.VISA_STATUS, v.status))}</h3>${vd.map(([l, dt]) => { const x = daysTo(dt); return `<div class="sp-row"><span>${l}</span><b>${fmtD(dt)}${x > 0 && x <= 30 ? ` ${pill(t("daysLeft", { n: n(x) }), "amber")}` : x === 0 ? ` ${pill(t("today"), "red")}` : ""}</b></div>`; }).join("") || `<p class="muted">${t("vDates")}</p>`}</div>` : ""}${emgsCard(d.emgs)}`,
-    pay: `<div class="card" id="sp-pay"><h3>${t("payT")}</h3>${d.pay.total > 0 ? `<div class="sp-row"><span>${t("total")}</span><b>${money(d.pay.total)}</b></div><div class="sp-row"><span>${t("paid")}</span><b style="color:var(--ok)">${money(d.pay.paid)}</b></div><div class="sp-row"><span>${t("left")}</span><b style="color:${due > 0 ? "var(--bad)" : "var(--ok)"}">${due > 0 ? money(due) : t("noneLeft")}</b></div>` : `<p class="muted" style="margin:0">${t("noPay")}</p>`}</div>`,
+    pay: (() => { const R = payRM(d), left = R.total - R.paid; return `<div class="card" id="sp-pay"><h3>${t("payT")} <span class="muted mini">${t("rmNote")}</span></h3>${d.pay.total > 0 ? `<div class="sp-row"><span>${t("total")}</span><b>${rmTxt(R.total)}</b></div><div class="sp-row"><span>${t("paid")}</span><b style="color:var(--ok)">${rmTxt(R.paid)}</b></div><div class="sp-row"><span>${t("left")}</span><b style="color:${left > 0.009 ? "var(--bad)" : "var(--ok)"}">${left > 0.009 ? rmTxt(left) : t("noneLeft")}</b></div>
+      ${R.inv.map((i) => `<div class="sp-inv"><div class="sp-row"><div><b>${t("invT")} ${esc(i.no || "")}</b><small>${esc(i.category || "")} · ${fmtD(i.date)}</small></div><b>${rmTxt(i.netRm)}</b></div>${Array.isArray(i.items) && i.items.length > 1 ? i.items.map((it) => `<div class="sp-row sp-sub"><span>${esc(it.desc || "")}</span><span>${rmTxt(it.rm != null ? it.rm : (+it.amount || 0) / (+i.rate || DEFRATE()))}</span></div>`).join("") : ""}<div class="sp-row sp-sub"><span>${t("paid")}</span><span>${rmTxt(i.paidRm)}${i.netRm - i.paidRm > 0.009 ? ` · <b style="color:var(--bad)">${t("left")} ${rmTxt(i.netRm - i.paidRm)}</b>` : " ✓"}</span></div></div>`).join("")}` : `<p class="muted" style="margin:0">${t("noPay")}</p>`}</div>`; })(),
+    prof: profCard(d.profile),
     class: (d.classes || []).map(classCard).join(""),
   };
   root.innerHTML = `${head(`<div class="sp-hello"><h1>${esc(d.name)}</h1><p>Student ID: ${esc(d.sid)}${d.country ? " · " + esc(d.country) : ""}</p></div>`, true)}
@@ -209,6 +246,10 @@ function show(d) {
   const eg = $("#emgsGo"); if (eg) eg.onclick = async () => { try { await navigator.clipboard.writeText(d.emgs.passport); CRM.ui.toast(t("copied"), "ok"); } catch (x) {} window.open(EMGS_URL, "_blank", "noopener"); };
   const pf = $("#ppf"); if (pf) pf.onsubmit = async (ev) => { ev.preventDefault(); const [sid, pin] = cred();
     try { await S.portalPassport(sid, pin, $("#ppn").value); CRM.ui.toast(t("passSaved"), "ok"); load(sid, pin); } catch (ex) { CRM.ui.toast(ex.message, "bad"); } };
+  const prf = $("#profF"); if (prf) prf.onsubmit = async (ev) => { ev.preventDefault(); const [sid, pin] = cred(), b = prf.querySelector("button"), data = {};
+    prf.querySelectorAll("[name]").forEach((el) => (data[el.name] = el.value)); b.disabled = true; $("#profE").textContent = "";
+    try { await S.portalProfile(sid, pin, data); CRM.ui.toast(t("profSaved"), "ok"); await load(sid, pin); }
+    catch (ex) { const m = { email: t("eEmail"), passport: t("ePass"), dob: t("eDob"), date: t("eDob"), locked: t("lockedUp") }[(ex.message.match(/email|passport|dob|date|locked/) || [])[0]] || ex.message; $("#profE").textContent = m; CRM.ui.toast(t("profErr", { m }), "bad"); b.disabled = false; } };
   if ($("#spOut")) $("#spOut").onclick = () => { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); login(); };
 }
 document.documentElement.lang = LANG;
