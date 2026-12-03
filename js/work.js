@@ -91,14 +91,33 @@ function receiptOld(p) {
     <dt>Method</dt><dd>${esc(p.method || "")} ${p.trx_id ? "· " + esc(p.trx_id) : ""}</dd><dt>Amount</dt><dd class="big">${money(p.amount)}</dd><dt>Total payable</dt><dd>${money(netOf(inv))}</dd><dt>Remaining due</dt><dd>${money(dueOf(inv))}</dd><dt>Received by</dt><dd>${esc(S.uname(p.created_by))}</dd></dl>
     <div class="sign"><span>Student signature</span><span>Authorised signature</span></div>`);
 }
+/* v1.3: invoice এডিট — শুধু Admin / CEO আর Manager (database-ও শুধু এঁদেরই বদলাতে দেয়)। টাকার অঙ্ক বদলায় না, যাতে হিসাব ঠিক থাকে */
+const FEE_TYPES = () => [...K.INCOME, "Tuition Fee", "Accommodation Fee", "Air Ticket Fee", "Service Charge"].filter((x, i, a) => a.indexOf(x) === i);
+function invEdit(inv) {
+  if (!S.is("admin", "manager")) return toast("Only the Admin / CEO or a Manager can edit an invoice", "bad");
+  const its = Array.isArray(inv.items) && inv.items.length ? inv.items : [{ desc: inv.category, amount: inv.total }];
+  const withCur = (v) => (v && !FEE_TYPES().includes(v) ? [...FEE_TYPES(), v] : FEE_TYPES());
+  const values = { due_date: inv.due_date, note: inv.note }; its.forEach((it, i) => (values["d" + i] = it.desc));
+  formModal({ title: `Edit invoice ${inv.no}`, intro: `<p class="muted">Only the fee type, due date and note can be changed. The amounts stay the same (${money(netOf(inv))}). Every change is written in the activity log.</p>`, values,
+    fields: [...its.map((it, i) => ({ k: "d" + i, label: its.length > 1 ? `Fee type — line ${i + 1} (${money(it.amount)})` : "Fee type", type: "select", options: withCur(it.desc), required: true })),
+      { k: "due_date", label: "Due date", type: "date" }, { k: "note", label: "Note", full: true }],
+    saveLabel: "Save changes", onSave: async (d) => {
+      const items = its.map((it, i) => ({ ...it, desc: d["d" + i] })), category = [...new Set(items.map((x) => x.desc))].join(" + ");
+      const patch = { category, due_date: d.due_date || null, note: (d.note || "").trim() || null, ...(Array.isArray(inv.items) && inv.items.length ? { items } : {}) };
+      const was = [inv.category, inv.due_date || "", inv.note || ""].join(" | ");
+      await S.set("invoices", inv.id, patch);
+      S.log("edit", "invoice", inv.id, `${inv.no}: ${was} → ${[category, patch.due_date || "", patch.note || ""].join(" | ")}`);
+      toast("Invoice " + inv.no + " updated", "ok"); rerender();
+    } });
+}
 function invModal(inv) {
   const fin = S.can.finance(), list = pays(inv);
   const m = modal(`${inv.no} — ${stu(inv.student_id).name}`, `<p>${esc(inv.category)} ${iPill(inv)} <span class="muted">· created ${fmtD(inv.created_at)} by ${esc(S.uname(inv.created_by))}${inv.due_date ? " · due " + fmtD(inv.due_date) : ""}</span></p>${inv.note ? `<p class="muted">${esc(inv.note)}</p>` : ""}
     <div class="stats"><div class="stat"><b>${money(netOf(inv))}</b><span>Payable${inv.discount ? ` (discount ${money(inv.discount)})` : ""}</span></div><div class="stat ok"><b>${money(paidOf(inv))}</b><span>Paid</span></div><div class="stat ${dueOf(inv) > 0 ? "bad" : ""}"><b>${money(dueOf(inv))}</b><span>Due</span></div></div>
     ${list.map((p) => `<div class="rowcard" data-p="${p.id}"><div><b>${p.refund ? "− " : ""}${money(p.amount)}</b> ${p.refund ? pill("Refund", "red") : ""}<small>${esc(p.receipt_no)} · ${fmtD(p.date)} · ${esc(p.method || "")} ${esc(p.trx_id || "")} · ${esc(S.uname(p.created_by))}</small></div><span class="btn btn-line sm">${ic("print")} Receipt</span></div>`).join("") || '<div class="empty">No payment received yet.</div>'}
     ${Array.isArray(inv.items) && inv.items.length > 1 ? `<p class="mini muted">${inv.items.map((x) => `${esc(x.desc)} ${money(x.amount)}`).join(" · ")}</p>` : ""}
-    <div class="modal-f"><a class="btn btn-line" href="#/student/${inv.student_id}/payments" data-close>Student profile</a><button class="btn btn-line" data-inv>${ic("print")} Print invoice</button>${fin ? `<button class="btn btn-primary" data-pay>${ic("plus")} Add payment</button>` : ""}</div>`);
-  m.body.onclick = (e) => { const p = e.target.closest("[data-p]"); if (p) return receipt(S.get("payments", p.dataset.p)); if (e.target.closest("[data-inv]")) return CRM.printInvoice(inv); if (e.target.closest("[data-close]")) return m.close(); if (e.target.closest("[data-pay]")) { m.close(); payForm(inv); } };
+    <div class="modal-f"><a class="btn btn-line" href="#/student/${inv.student_id}/payments" data-close>Student profile</a><button class="btn btn-line" data-inv>${ic("print")} Print invoice</button>${S.is("admin", "manager") ? `<button class="btn btn-line" data-edit>${ic("edit")} Edit</button>` : ""}${fin ? `<button class="btn btn-primary" data-pay>${ic("plus")} Add payment</button>` : ""}</div>`);
+  m.body.onclick = (e) => { const p = e.target.closest("[data-p]"); if (p) return receipt(S.get("payments", p.dataset.p)); if (e.target.closest("[data-inv]")) return CRM.printInvoice(inv); if (e.target.closest("[data-close]")) return m.close(); if (e.target.closest("[data-pay]")) { m.close(); payForm(inv); } if (e.target.closest("[data-edit]")) { m.close(); invEdit(inv); } };
 }
 const invCols = (withStu) => [{ label: "Invoice", get: (i) => `<span class="mono">${esc(i.no)}</span><small>${fmtD(i.created_at)}</small>` }, ...(withStu ? [{ label: "Student", get: (i) => `<b>${esc(stu(i.student_id).name)}</b><small class="mono">${esc(stu(i.student_id).sid)}</small>` }] : []),
   { label: "Fee type", get: (i) => esc(i.category) }, { label: "Payable", cls: "right", get: (i) => money(netOf(i)) }, { label: "Paid", cls: "right", get: (i) => money(paidOf(i)) }, { label: "Due", cls: "right", get: (i) => (dueOf(i) > 0 ? `<b class="late">${money(dueOf(i))}</b>` : "—") }, { label: "Status", get: iPill }];
