@@ -118,12 +118,15 @@ function forgot() {
       $("#ogo").onclick = () => load(r.sid, r.pin, true); }
     catch (ex) { $("#o2 .err").textContent = ex.message; b.disabled = false; } };
 }
+const DKEY = "bfs-portal-last";   /* v1.3.1: শেষ দেখা তথ্য এই ট্যাবে রাখা — পরের বার সাথে সাথে দেখায়, পেছনে টাটকা তথ্য আনে */
 async function load(sid, pin, first) {
   let d;
-  try { d = await S.portal(sid, pin); }
+  if (first && !last) { try { const c = JSON.parse(sessionStorage.getItem(DKEY) || "null"); if (c && c.k === sid + "|" + pin && c.d) { show(c.d); tell({ state: "ok" }); } } catch (e) {} }
+  try { await READY; d = await S.portal(sid, pin); }
   catch (ex) { if (first || /locked/.test(ex.message)) login(/locked/.test(ex.message) ? t("locked") : t("conn")); return; }
   if (!d) return login(t("wrong"));
   sessionStorage.setItem(KEY, JSON.stringify([sid, pin]));
+  try { sessionStorage.setItem(DKEY, JSON.stringify({ k: sid + "|" + pin, d })); } catch (e) {}
   show(d); tell({ state: "ok" });
   clearInterval(timer); timer = setInterval(() => { if (!document.hidden && !root.querySelector("label.busy")) load(sid, pin); }, 60000);
 }
@@ -250,15 +253,16 @@ function show(d) {
     prf.querySelectorAll("[name]").forEach((el) => (data[el.name] = el.value)); b.disabled = true; $("#profE").textContent = "";
     try { await S.portalProfile(sid, pin, data); CRM.ui.toast(t("profSaved"), "ok"); await load(sid, pin); }
     catch (ex) { const m = { email: t("eEmail"), passport: t("ePass"), dob: t("eDob"), date: t("eDob"), locked: t("lockedUp") }[(ex.message.match(/email|passport|dob|date|locked/) || [])[0]] || ex.message; $("#profE").textContent = m; CRM.ui.toast(t("profErr", { m }), "bad"); b.disabled = false; } };
-  if ($("#spOut")) $("#spOut").onclick = () => { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); login(); };
+  if ($("#spOut")) $("#spOut").onclick = () => { sessionStorage.removeItem(KEY); sessionStorage.removeItem(DKEY); localStorage.removeItem(KEY); login(); };
 }
 document.documentElement.lang = LANG;
+const READY = (S.initPortal || S.init)().catch((e) => console.warn(e));   /* v1.3.1: পেজ খোলার সাথে সাথেই শুরু, ID/PIN আসার অপেক্ষা না করে */
 if (EMBED) {   // dashboard থেকে ID + PIN আর ভাষা আসে
   window.addEventListener("message", (e) => {
     const m = e.data || {}; if (!okOrigin(e.origin) || m.bfs !== "dash") return;
     if (m.lang && m.lang !== LANG) { LANG = m.lang; document.documentElement.lang = LANG; if (last) show(last); }
-    if (m.sid && m.pin) S.init().catch((x) => console.warn(x)).then(() => load(m.sid, m.pin, true));
+    if (m.sid && m.pin) load(m.sid, m.pin, true);
   });
   tell({ ready: true });
-} else S.init().catch((e) => console.warn(e)).then(() => { const saved = JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || "null"); if (saved) load(saved[0], saved[1], true); else login(); });
+} else READY.then(() => { const saved = JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || "null"); if (saved) load(saved[0], saved[1], true); else login(); });
 })();

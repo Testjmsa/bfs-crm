@@ -425,6 +425,16 @@ async function deviceReset(uid) {
 }
 /* Supabase-এর "password recovery" মেইলের লিংক: CRM-এ ফিরে এসে নতুন পাসওয়ার্ড বসানো */
 let recovery = false, authError = "";
+/* v1.3.1: Student portal-এর হালকা শুরু — staff-এর পুরো CRM ডেটা (২০+ টেবিল) লোড করে না, শুধু Supabase + catalog */
+let portalReady = null;
+function initPortal() {
+  if (!LIVE) return init();
+  return portalReady || (portalReady = (async () => {
+    if (!window.supabase) await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+    sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: false, autoRefreshToken: false, storageKey: "bfs-portal-sb" } });
+    await loadCatalog();
+  })().catch((e) => { portalReady = null; throw e; }));
+}
 async function init() {
   if (LIVE) {
     const h = decodeURIComponent(location.hash + "&" + location.search);
@@ -513,8 +523,9 @@ async function portal(sid, pin) {
   const norm = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");   // "bfs 1001", "BFS-1001" — সবই চলে
   const typed = String(sid || ""), ph = /^[+0-9 ()-]{8,}$/.test(typed.trim()) ? typed.replace(/\D/g, "").slice(-10) : "";   // Student ID অথবা মোবাইল নাম্বার
   sid = norm(sid); pin = String(pin || "").trim();
-  if (LIVE) { const key = ph ? typed.trim() : sid; const { data, error } = await sb.rpc("student_portal", { p_sid: key, p_pin: pin }); if (error) throw new Error(/locked/i.test(error.message) ? "locked" : error.message);
-    if (data) { try { const more = await sb.rpc("portal_more", { p_sid: key, p_pin: pin }); if (more && more.data) Object.assign(data, more.data); } catch (e) {} }   // v1.3: নিজের তথ্য + RM-এ invoice
+  if (LIVE) { const key = ph ? typed.trim() : sid; const [r1, more] = await Promise.all([sb.rpc("student_portal", { p_sid: key, p_pin: pin }), Promise.resolve(sb.rpc("portal_more", { p_sid: key, p_pin: pin })).catch(() => null)]);   // v1.3.1: দুটো একসাথে
+    const { data, error } = r1; if (error) throw new Error(/locked/i.test(error.message) ? "locked" : error.message);
+    if (data && more && more.data) Object.assign(data, more.data);   // v1.3: নিজের তথ্য + RM-এ invoice
     return data; }
   const s = cache.students.find((x) => norm(x.sid) === sid || (ph && String(x.phone || "").replace(/\D/g, "").slice(-10) === ph));
   if (!s || !s.portal_pin || s.portal_pin !== pin) return null;
@@ -808,7 +819,7 @@ async function portalBulkOff(ids) {
   return n;
 }
 CRM.S = {
-  LIVE, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, add, set, del, log, putFile, fileUrl,
+  LIVE, emailResetSend, emailResetFinish, canArrival, arrivalSet, portalBulkOff, deviceSend, deviceVerify, devicePoll, deviceCancel, deviceReset, get pendingVerify() { return pendingVerify; }, ROLES, BASE_ROLES, phoneOf, staffName, setMyProfile, setStaffCode, forward, chatClaim, chatReply, chatDelete, canChatDelete, refreshChats, setPay, payStaff, commissionStudents, otpRequest, otpStaffReset, otpStudentReset, customRoles: () => ({ ...CUSTOM }), saveRoles, BASE_DEPTS, saveDepts, is, can, visible, perm, PERM_LIST, DEF_PERMS, savePerms, perms: () => JSON.parse(JSON.stringify(PERMS)), init, initPortal, login, logout, reload, createUser, changePassword, resetPassword, portal, portalUpload, portalPassport, portalProfile, PROFILE_KEYS, setClassLink, newPin, setMyPhoto, toEmail, loginId, genPassword, mfaFactor, mfaLogin, mfaEnroll, mfaConfirm, mfaOff, dupStudent, resetDemo, catalog: () => JSON.parse(JSON.stringify(CAT)), saveCatalog, allUnis, unisOf, findUni, emgsOf, uniPrograms, emgsCheck, emgsPaid, isMalay, add, set, del, log, putFile, fileUrl,
   get me() { return me; },
   get recovery() { return recovery; }, set recovery(v) { recovery = v; }, get authError() { return authError; },
   rows: (t) => cache[t].filter((r) => visible(t, r)),
